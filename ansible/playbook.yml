@@ -1,0 +1,37 @@
+---
+# Playbook minimal, reellement applicable sans machine distante : la cible
+# est localhost en connexion locale (voir inventory.ini). Le mecanisme
+# (inventaire, taches, module, variable, idempotence, handler) est le meme
+# qu'un playbook configurant un vrai parc de serveurs.
+#
+#   cd ansible/
+#   ansible-playbook playbook.yml           # premiere execution : "changed"
+#   ansible-playbook playbook.yml           # deuxieme execution : "ok", rien ne change
+
+- name: Ecrire un message et journaliser le changement
+  hosts: atelier
+
+  vars:
+    message: "Bonjour depuis Ansible."
+
+  tasks:
+    - name: Creer le dossier de sortie
+      ansible.builtin.file:
+        path: "{{ playbook_dir }}/sortie"
+        state: directory
+        mode: "0755"
+
+    - name: Deposer le message templatise
+      ansible.builtin.template:
+        src: message.txt.j2
+        dest: "{{ playbook_dir }}/sortie/message.txt"
+        mode: "0644"
+      notify: Consigner le changement
+
+  handlers:
+    - name: Consigner le changement
+      ansible.builtin.lineinfile:
+        path: "{{ playbook_dir }}/sortie/journal.log"
+        line: "{{ ansible_date_time.iso8601 }} : message.txt modifie"
+        create: true
+        mode: "0644"

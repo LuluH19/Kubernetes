@@ -1,0 +1,45 @@
+# ---------------------------------------------------------------------------
+# Namespace : cloisonne l'atelier du reste du cluster.
+# Tout ce qui suit vit dedans, ce qui rend le nettoyage trivial :
+#   kubectl delete ns atelier
+# ---------------------------------------------------------------------------
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: atelier
+  labels:
+    environnement: atelier
+---
+# Plafonne ce que l'atelier peut consommer. Sans quota, une boucle
+# d'autoscaling mal réglée peut assécher le cluster entier.
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: quota-atelier
+  namespace: atelier
+spec:
+  hard:
+    requests.cpu: "4"
+    requests.memory: 8Gi
+    limits.cpu: "8"
+    limits.memory: 16Gi
+    pods: "30"
+    persistentvolumeclaims: "6"
+---
+# Valeurs par défaut appliquées à tout conteneur qui n'en déclare pas.
+# Un conteneur sans requests est invisible pour le scheduler : il est
+# placé n'importe où et devient le premier expulsé sous pression mémoire.
+apiVersion: v1
+kind: LimitRange
+metadata:
+  name: defauts-atelier
+  namespace: atelier
+spec:
+  limits:
+    - type: Container
+      default:
+        cpu: 200m
+        memory: 256Mi
+      defaultRequest:
+        cpu: 50m
+        memory: 64Mi

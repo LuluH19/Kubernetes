@@ -1,0 +1,125 @@
+# ---------------------------------------------------------------------------
+# Deployment : l'objet du quotidien pour une application sans état.
+# Il gère les répliques, les mises à jour progressives et les retours arrière.
+# ---------------------------------------------------------------------------
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web
+  namespace: atelier
+  labels:
+    app: web
+spec:
+  replicas: 3
+
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1 # 1 Pod en plus pendant la bascule
+      maxUnavailable: 0 # 0 Pod en moins : capacité toujours pleine
+
+  # Le sélecteur relie le Deployment à ses Pods. Il est immuable
+  # après création, une des rares choses non modifiables.
+  selector:
+    matchLabels:
+      app: web
+
+  template:
+    metadata:
+      labels:
+        app: web
+    spec:
+      # Répartit les répliques sur des nœuds différents : si un nœud tombe,
+      # le service survit. Sans cette contrainte, les 3 Pods peuvent très
+      # bien atterrir sur la même machine.
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app: web
+
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 101 # utilisateur nginx de l'image alpine
+        fsGroup: 101
+        seccompProfile:
+          type: RuntimeDefault
+
+      containers:
+        - name: web
+          # Une version explicite, jamais :latest, sinon deux Pods du même
+          # Deployment peuvent tourner avec des images différentes.
+          image: nginxinc/nginx-unprivileged:1.27-alpine
+
+          ports:
+            - name: http
+              containerPort: 8080
+
+          # requests = ce que le scheduler réserve pour placer le Pod.
+          # limits   = le plafond à l'exécution (OOMKill si la mémoire
+          #            est dépassée, throttling si c'est le CPU).
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 300m
+              memory: 128Mi
+
+          # Le trio de sondes, cœur de l'auto-réparation :
+          # startup   → « a-t-il fini de démarrer ? » (protège les démarrages lents)
+          startupProbe:
+            httpGet: { path: /, port: http }
+            failureThreshold: 30
+            periodSeconds: 2
+
+          # readiness → « peut-il recevoir du trafic ? » (sinon retiré du Service)
+          readinessProbe:
+            httpGet: { path: /, port: http }
+            periodSeconds: 5
+            timeoutSeconds: 2
+
+          # liveness  → « est-il encore vivant ? » (sinon redémarrage)
+          livenessProbe:
+            httpGet: { path: /, port: http }
+            periodSeconds: 10
+            failureThreshold: 3
+
+          envFrom:
+            - configMapRef: { name: web-config }
+            - secretRef: { name: web-secret }
+
+          # Un peu d'introspection : le Pod connaît son propre nom et son nœud.
+          env:
+            - name: POD_NAME
+              valueFrom:
+                fieldRef: { fieldPath: metadata.name }
+            - name: NODE_NAME
+              valueFrom:
+                fieldRef: { fieldPath: spec.nodeName }
+
+          volumeMounts:
+            - name: contenu
+              mountPath: /usr/share/nginx/html
+              readOnly: true
+            - name: cache
+              mountPath: /tmp
+
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true # d'où le volume /tmp ci-dessous
+            capabilities:
+              drop: ["ALL"]
+
+      volumes:
+        # La clé index.html de la ConfigMap devient un fichier sur disque.
+        - name: contenu
+          configMap:
+            name: web-config
+            items:
+              - key: index.html
+                path: index.html
+        - name: cache
+          emptyDir: {}

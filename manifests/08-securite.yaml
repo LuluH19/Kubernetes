@@ -1,0 +1,102 @@
+# ---------------------------------------------------------------------------
+# Sécurité : identité, droits et segmentation réseau.
+#
+# Rien de tout cela n'est actif par défaut. Un cluster neuf autorise
+# toutes les communications entre tous les Pods de tous les namespaces.
+# La sécurité est une couche à poser explicitement.
+# ---------------------------------------------------------------------------
+
+# L'identité du Pod vis-à-vis de l'API Kubernetes.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: web
+  namespace: atelier
+# Ne monte pas de jeton d'API si l'application n'en a pas besoin :
+# c'est une surface d'attaque en moins.
+automountServiceAccountToken: false
+---
+# RBAC : ce compte peut lire les ConfigMaps de son namespace, et rien d'autre.
+# Le principe du moindre privilège, appliqué par la plateforme.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: lecteur-config
+  namespace: atelier
+rules:
+  - apiGroups: [""]
+    resources: ["configmaps"]
+    verbs: ["get", "list", "watch"] # aucune écriture, aucune suppression
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: web-lecteur-config
+  namespace: atelier
+subjects:
+  - kind: ServiceAccount
+    name: web
+    namespace: atelier
+roleRef:
+  kind: Role
+  name: lecteur-config
+  apiGroup: rbac.authorization.k8s.io
+---
+# ---------------------------------------------------------------------------
+# NetworkPolicies. Ordre à respecter : on ferme tout, puis on rouvre
+# ce qui est légitime. L'inverse laisse toujours des trous.
+#
+# Nécessite un plugin réseau qui les applique (Calico, Cilium…).
+# Le CNI par défaut de kind les IGNORE silencieusement : les objets sont
+# créés, mais sans effet. C'est une source de fausse confiance classique.
+# ---------------------------------------------------------------------------
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: refuser-tout
+  namespace: atelier
+spec:
+  podSelector: {} # {} = tous les Pods du namespace
+  policyTypes: [Ingress, Egress]
+  # Aucune règle listée = tout est refusé, dans les deux sens.
+---
+# On rouvre le strict nécessaire : le DNS, sans lequel plus rien ne résout.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: autoriser-dns
+  namespace: atelier
+spec:
+  podSelector: {}
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+---
+# Puis le trafic HTTP entrant vers les Pods « web », en provenance
+# du contrôleur Ingress uniquement.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: autoriser-http-web
+  namespace: atelier
+spec:
+  podSelector:
+    matchLabels:
+      app: web
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: ingress-nginx
+      ports:
+        - protocol: TCP
+          port: 8080

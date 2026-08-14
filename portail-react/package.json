@@ -1,0 +1,27 @@
+{
+  "name": "portail-kubernetes",
+  "version": "1.0.0",
+  "description": "Portail d apprentissage Kubernetes, version React",
+  "scripts": {
+    "dev": "vite",
+    "typecheck": "tsc --noEmit",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "verify:offline": "node scripts/verify-offline.mjs",
+    "verify": "npm run build && npm run verify:offline"
+  },
+  "type": "module",
+  "dependencies": {
+    "react": "^19.2.8",
+    "react-dom": "^19.2.8"
+  },
+  "devDependencies": {
+    "@types/react": "^19.2.18",
+    "@types/react-dom": "^19.2.4",
+    "@vitejs/plugin-react": "^6.0.5",
+    "typescript": "^7.0.2",
+    "vite": "^8.2.0",
+    "vite-plugin-singlefile": "^2.3.3"
+  },
+  "private": true
+}

@@ -1,0 +1,24 @@
+services:
+  code-server:
+    build: .
+    image: atelier-code-server
+    container_name: atelier-code-server
+    networks:
+      - kind
+    ports:
+      # Lie sur 127.0.0.1 uniquement : code-server execute du code arbitraire,
+      # il ne doit pas etre joignable depuis le reseau local.
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - ..:/home/coder/projet
+      - ./kubeconfig:/home/coder/.kube/config:ro
+      - code-server-config:/home/coder/.config
+
+# Le reseau "kind" est cree par kind lui-meme (kind create cluster), pas par
+# ce fichier : il doit deja exister avant "docker compose up" (voir demarrer.sh).
+networks:
+  kind:
+    external: true
+
+volumes:
+  code-server-config:

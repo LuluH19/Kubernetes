@@ -1,0 +1,62 @@
+# ---------------------------------------------------------------------------
+# Exposition : le Service donne une adresse stable à l'intérieur du cluster,
+# l'Ingress ouvre la porte depuis l'extérieur.
+# ---------------------------------------------------------------------------
+apiVersion: v1
+kind: Service
+metadata:
+  name: web
+  namespace: atelier
+spec:
+  # ClusterIP : joignable uniquement depuis le cluster, via le DNS interne
+  #   web                     (depuis le même namespace)
+  #   web.atelier.svc.cluster.local  (depuis n'importe où)
+  # Les IP des Pods changent sans cesse ; celle du Service, non.
+  type: ClusterIP
+
+  # C'est ce sélecteur (et rien d'autre) qui relie le Service aux Pods.
+  # Une faute de frappe ici donne un Service sans endpoint : à vérifier
+  # en premier avec `kubectl get endpoints web -n atelier`.
+  selector:
+    app: web
+
+  ports:
+    - name: http
+      port: 80 # port du Service
+      targetPort: http # port nommé du conteneur (8080)
+---
+# ---------------------------------------------------------------------------
+# Ingress : routage HTTP par domaine et par chemin, terminaison TLS,
+# un seul point d'entrée mutualisé pour tous les services.
+#
+# Nécessite un contrôleur Ingress dans le cluster. Sur kind :
+#   kubectl apply -f https://raw.githubusercontent.com/kubernetes/ingress-nginx/main/deploy/static/provider/kind/deploy.yaml
+#
+# Sans contrôleur, l'objet est créé mais ne fait rien : l'Ingress n'est
+# qu'une déclaration d'intention ; c'est le contrôleur qui l'applique.
+# ---------------------------------------------------------------------------
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: web
+  namespace: atelier
+  annotations:
+    # En production, cert-manager obtiendrait et renouvellerait le certificat
+    # tout seul. Ligne à décommenter une fois cert-manager installé :
+    # cert-manager.io/cluster-issuer: letsencrypt-prod
+    nginx.ingress.kubernetes.io/ssl-redirect: "false"
+spec:
+  ingressClassName: nginx
+  rules:
+    # Avec la config kind fournie, testez avec :
+    #   curl -H "Host: atelier.localhost" http://localhost
+    - host: atelier.localhost
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: web
+                port:
+                  number: 80

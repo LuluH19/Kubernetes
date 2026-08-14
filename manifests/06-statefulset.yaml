@@ -1,0 +1,94 @@
+# ---------------------------------------------------------------------------
+# StatefulSet : pour les applications qui ont une identité et des données.
+#
+# Trois garanties qu'un Deployment n'offre pas :
+#   1. des noms stables et prévisibles  → cache-0, cache-1, cache-2
+#   2. un volume dédié par réplique, qui la suit partout
+#   3. un démarrage et un arrêt ordonnés
+# ---------------------------------------------------------------------------
+
+# Service « headless » (clusterIP: None) : pas de répartition de charge, mais
+# une entrée DNS par Pod. Indispensable au StatefulSet pour donner à chaque
+# réplique une adresse propre : cache-0.cache.atelier.svc.cluster.local
+apiVersion: v1
+kind: Service
+metadata:
+  name: cache
+  namespace: atelier
+spec:
+  clusterIP: None
+  selector:
+    app: cache
+  ports:
+    - name: redis
+      port: 6379
+      targetPort: redis
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: cache
+  namespace: atelier
+spec:
+  serviceName: cache # doit pointer vers le Service headless ci-dessus
+  replicas: 2
+
+  selector:
+    matchLabels:
+      app: cache
+
+  template:
+    metadata:
+      labels:
+        app: cache
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 999
+        fsGroup: 999 # pour que le volume appartienne au bon utilisateur
+
+      containers:
+        - name: redis
+          image: redis:7-alpine
+          ports:
+            - name: redis
+              containerPort: 6379
+
+          resources:
+            requests: { cpu: 50m, memory: 64Mi }
+            limits: { cpu: 200m, memory: 256Mi }
+
+          readinessProbe:
+            exec:
+              command: ["redis-cli", "ping"]
+            periodSeconds: 5
+
+          livenessProbe:
+            tcpSocket: { port: redis }
+            periodSeconds: 10
+
+          volumeMounts:
+            - name: donnees
+              mountPath: /data
+
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: { drop: ["ALL"] }
+
+  # Le cœur du StatefulSet : un PVC distinct est créé automatiquement pour
+  # CHAQUE réplique (donnees-cache-0, donnees-cache-1) et lui reste attaché,
+  # même après un redémarrage ou un déplacement sur un autre nœud.
+  #
+  # Attention : ces volumes ne sont PAS supprimés avec le StatefulSet.
+  # C'est délibéré : vos données survivent à une suppression accidentelle.
+  #   kubectl delete pvc -l app=cache -n atelier   # pour les retirer
+  volumeClaimTemplates:
+    - metadata:
+        name: donnees
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        # storageClassName omis → la classe par défaut du cluster est utilisée
+        # (sur kind : « standard », un volume local sur le nœud).
+        resources:
+          requests:
+            storage: 1Gi

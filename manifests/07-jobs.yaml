@@ -1,0 +1,71 @@
+# ---------------------------------------------------------------------------
+# Jobs et CronJobs : les traitements qui se terminent, par opposition
+# aux services qui tournent en permanence.
+# ---------------------------------------------------------------------------
+
+# Un Job s'exécute une fois jusqu'à réussite. Typiquement : une migration
+# de base de données avant un déploiement.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: migration-initiale
+  namespace: atelier
+spec:
+  backoffLimit: 3 # 3 nouvelles tentatives avant abandon définitif
+  activeDeadlineSeconds: 300 # abandon au bout de 5 minutes, quoi qu'il arrive
+  ttlSecondsAfterFinished: 3600 # ménage automatique 1 h après la fin
+  template:
+    spec:
+      restartPolicy: OnFailure # obligatoire pour un Job (jamais Always)
+      containers:
+        - name: migration
+          image: busybox:1.36
+          command:
+            - sh
+            - -c
+            - |
+              echo "Application des migrations..."
+              sleep 3
+              echo "Migration terminée avec succès."
+          resources:
+            requests: { cpu: 10m, memory: 16Mi }
+            limits: { cpu: 100m, memory: 64Mi }
+---
+# Un CronJob crée un Job selon un calendrier. Le remplacement moderne
+# du crontab posé sur un serveur unique : tentatives automatiques,
+# journaux centralisés, aucun point de défaillance unique.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: rapport-horaire
+  namespace: atelier
+spec:
+  schedule: "0 * * * *" # au début de chaque heure
+  timeZone: "Europe/Paris" # sans ça, l'heure est en UTC (2 h d'écart l'été)
+
+  # Forbid : si l'exécution précédente n'est pas finie, on saute celle-ci.
+  # Allow autoriserait le chevauchement, Replace tuerait la précédente.
+  concurrencyPolicy: Forbid
+
+  # Si le cluster était indisponible, on ne rattrape que dans cette fenêtre.
+  startingDeadlineSeconds: 120
+
+  successfulJobsHistoryLimit: 3 # garde les 3 derniers succès pour les logs
+  failedJobsHistoryLimit: 3
+
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      template:
+        spec:
+          restartPolicy: OnFailure
+          containers:
+            - name: rapport
+              image: busybox:1.36
+              command:
+                - sh
+                - -c
+                - 'echo "Rapport généré à $(date -Iseconds)"'
+              resources:
+                requests: { cpu: 10m, memory: 16Mi }
+                limits: { cpu: 100m, memory: 64Mi }

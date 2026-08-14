@@ -1,0 +1,32 @@
+# Cluster local à 3 nœuds pour l'atelier.
+#
+#   kind create cluster --name lab --config cluster/kind.yaml
+#
+# Ce fichier n'est PAS un manifest Kubernetes : il se passe à kind,
+# pas à kubectl. C'est pour cela qu'il vit hors du dossier manifests/.
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+name: lab
+
+nodes:
+  # Le plan de contrôle. Les ports 80/443 sont redirigés depuis la machine
+  # hôte pour que l'Ingress soit joignable sur http://localhost.
+  - role: control-plane
+    kubeadmConfigPatches:
+      - |
+        kind: InitConfiguration
+        nodeRegistration:
+          kubeletExtraArgs:
+            node-labels: "ingress-ready=true"
+    extraPortMappings:
+      - containerPort: 80
+        hostPort: 80
+        protocol: TCP
+      - containerPort: 443
+        hostPort: 443
+        protocol: TCP
+
+  # Deux nœuds de travail : de quoi observer la répartition des Pods
+  # et tester le drainage d'un nœud sans tout casser.
+  - role: worker
+  - role: worker

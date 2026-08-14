@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Terraform, Ansible et Kubernetes : comprendre ce que chacun fait</title>
+<meta name="description" content="Portail d'apprentissage de Terraform, Ansible et Kubernetes : infrastructure, automatisation des machines, orchestration des applications et pratique en français.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>☸️</text></svg>">
+<script>
+  /* Le theme est pose AVANT la premiere peinture.
+     L'ancien portail lisait localStorage en fin de body, ce qui provoquait un
+     flash sombre pour qui avait choisi le clair. Ordre de priorite :
+     choix explicite de l'utilisateur, puis preference systeme, puis sombre. */
+  (function () {
+    var theme = 'dark';
+    try {
+      var enregistre = localStorage.getItem('k8s-theme');
+      if (enregistre === 'light' || enregistre === 'dark') {
+        theme = enregistre;
+      } else if (window.matchMedia('(prefers-color-scheme: light)').matches) {
+        theme = 'light';
+      }
+    } catch (e) { /* localStorage indisponible : on garde le defaut */ }
+    document.documentElement.setAttribute('data-theme', theme);
+  })();
+</script>
+</head>
+<body>
+<div id="root"></div>
+<noscript>
+  <div style="font-family:system-ui;max-width:60ch;margin:0 auto;padding:48px 24px;line-height:1.6">
+    <h1>JavaScript est desactive</h1>
+    <p>
+      Le catalogue des objets, la feuille de route et le quiz de ce portail sont
+      generes dans le navigateur. Sans JavaScript, ces trois sections resteraient
+      vides. Activez-le, puis rechargez la page.
+    </p>
+    <p>
+      Les manifests d'exemple restent lisibles directement dans le dossier
+      <code>manifests/</code> du projet.
+    </p>
+  </div>
+</noscript>
+<script type="module" src="/src/main.tsx"></script>
+</body>
+</html>

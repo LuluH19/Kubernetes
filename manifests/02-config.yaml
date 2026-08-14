@@ -1,0 +1,45 @@
+# ---------------------------------------------------------------------------
+# Configuration et secrets : la même image traverse dev, staging et prod ;
+# seul ce qui est injecté ici change.
+# ---------------------------------------------------------------------------
+
+# Une ConfigMap peut porter des valeurs simples...
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: web-config
+  namespace: atelier
+data:
+  LOG_LEVEL: "info"
+  MESSAGE_ACCUEIL: "Bienvenue dans l'atelier Kubernetes"
+
+  # ...comme des fichiers entiers, montés ensuite en volume.
+  index.html: |
+    <!DOCTYPE html>
+    <html lang="fr">
+      <head><meta charset="utf-8"><title>Atelier Kubernetes</title></head>
+      <body style="font-family:system-ui;background:#0b1017;color:#e6edf5;
+                   display:grid;place-items:center;height:100vh;margin:0">
+        <div style="text-align:center">
+          <h1>&#9784; Servi depuis un Pod Kubernetes</h1>
+          <p style="color:#a8b7c9">
+            Ce contenu vient d'une ConfigMap montée en volume.<br>
+            Modifiez-la, relancez le Deployment, et la page change.
+          </p>
+        </div>
+      </body>
+    </html>
+---
+# Un Secret s'utilise exactement comme une ConfigMap, mais pour les données
+# sensibles. Attention : base64 n'est PAS du chiffrement. En production,
+# activez le chiffrement au repos d'etcd et passez par un gestionnaire
+# externe (Vault, External Secrets Operator, Secrets Store CSI).
+apiVersion: v1
+kind: Secret
+metadata:
+  name: web-secret
+  namespace: atelier
+type: Opaque
+stringData: # stringData évite d'encoder soi-même en base64
+  API_TOKEN: "jeton-de-demonstration-a-remplacer"
+  DATABASE_URL: "postgres://atelier:motdepasse@postgres:5432/atelier"

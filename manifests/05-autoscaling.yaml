@@ -1,0 +1,71 @@
+# ---------------------------------------------------------------------------
+# Mise à l'échelle automatique et protection de la disponibilité.
+#
+# Le HPA nécessite metrics-server dans le cluster :
+#   kubectl apply -f https://github.com/kubernetes-sigs/metrics-server/releases/latest/download/components.yaml
+# Sur kind, ajoutez l'option --kubelet-insecure-tls au déploiement.
+# ---------------------------------------------------------------------------
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: web
+  namespace: atelier
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: web
+
+  minReplicas: 2 # jamais 1 : pas de point unique de panne
+  maxReplicas: 10
+
+  metrics:
+    # Le HPA vise 70 % d'utilisation du CPU *demandé* (requests), pas du CPU
+    # du nœud. C'est la confusion la plus fréquente : sans requests déclarées,
+    # le HPA ne peut rien calculer et reste bloqué sur <unknown>.
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 70
+
+    - type: Resource
+      resource:
+        name: memory
+        target:
+          type: Utilization
+          averageUtilization: 80
+
+  behavior:
+    scaleUp:
+      # On monte vite : mieux vaut quelques Pods de trop qu'une saturation.
+      stabilizationWindowSeconds: 0
+      policies:
+        - type: Percent
+          value: 100 # doublement possible...
+          periodSeconds: 30 # ...toutes les 30 secondes
+    scaleDown:
+      # On descend lentement, pour éviter l'effet yo-yo sur un trafic irrégulier.
+      stabilizationWindowSeconds: 300
+      policies:
+        - type: Percent
+          value: 50
+          periodSeconds: 60
+---
+# ---------------------------------------------------------------------------
+# PodDisruptionBudget : protège l'application pendant les interruptions
+# *volontaires* : drainage d'un nœud, mise à jour du cluster, rééquilibrage.
+#
+# Sans PDB, un `kubectl drain` peut supprimer toutes vos répliques d'un coup.
+# ---------------------------------------------------------------------------
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: web
+  namespace: atelier
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app: web
